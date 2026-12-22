@@ -25,6 +25,7 @@ var prCmd = &cobra.Command{
 	Run: prHandler.PRCommand(
 		context.Background(),
 		&model,
+		&reasoningEffort,
 		&noConfirm,
 		&quiet,
 		&dryRun,
@@ -54,6 +55,8 @@ func init() {
 		BoolVarP(&quiet, "quiet", "q", quiet, "suppress output (only works with --yes)")
 	prCmd.Flags().
 		StringVarP(&model, "model", "m", service.DefaultModel, "google gemini model to use")
+	prCmd.Flags().
+		StringVar(&reasoningEffort, "reasoning-effort", "", "reasoning effort for the model: minimal, low, medium, or high")
 	prCmd.Flags().
 		BoolVarP(&dryRun, "dry-run", "", dryRun, "run the command without making any changes")
 	prCmd.Flags().

@@ -26,6 +26,7 @@ func NewPRHandler() *PRHandler {
 func (p *PRHandler) PRCommand(
 	ctx context.Context,
 	model *string,
+	reasoningEffort *string,
 	noConfirm *bool,
 	quiet *bool,
 	dryRun *bool,
@@ -56,6 +57,7 @@ func (p *PRHandler) PRCommand(
 			ctx,
 			apiKey,
 			model,
+			reasoningEffort,
 			noConfirm,
 			quiet,
 			dryRun,

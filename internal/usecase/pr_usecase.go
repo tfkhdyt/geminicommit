@@ -31,6 +31,7 @@ func (p *PRUsecase) PRCommand(
 	ctx context.Context,
 	apiKey string,
 	model *string,
+	reasoningEffort *string,
 	noConfirm *bool,
 	quiet *bool,
 	dryRun *bool,
@@ -56,14 +57,15 @@ func (p *PRUsecase) PRCommand(
 	}
 
 	opts := &service.CommitOptions{
-		Model:       model,
-		NoConfirm:   noConfirm,
-		Quiet:       quiet,
-		DryRun:      dryRun,
-		ShowDiff:    showDiff,
-		MaxLength:   maxLength,
-		Language:    language,
-		UserContext: userContext,
+		Model:           model,
+		ReasoningEffort: reasoningEffort,
+		NoConfirm:       noConfirm,
+		Quiet:           quiet,
+		DryRun:          dryRun,
+		ShowDiff:        showDiff,
+		MaxLength:       maxLength,
+		Language:        language,
+		UserContext:     userContext,
 	}
 
 	data, err := p.gitService.GetDiff()

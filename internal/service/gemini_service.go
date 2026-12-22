@@ -31,19 +31,20 @@ type GeminiService struct {
 
 // CommitOptions contains options for commit generation
 type CommitOptions struct {
-	StageAll    *bool
-	AutoSelect  *bool
-	UserContext *string
-	Model       *string
-	NoConfirm   *bool
-	Quiet       *bool
-	Push        *bool
-	DryRun      *bool
-	ShowDiff    *bool
-	MaxLength   *int
-	Language    *string
-	Issue       *string
-	NoVerify    *bool
+	StageAll        *bool
+	AutoSelect      *bool
+	UserContext     *string
+	Model           *string
+	ReasoningEffort *string
+	NoConfirm       *bool
+	Quiet           *bool
+	Push            *bool
+	DryRun          *bool
+	ShowDiff        *bool
+	MaxLength       *int
+	Language        *string
+	Issue           *string
+	NoVerify        *bool
 }
 
 // PreCommitData contains data about the changes to be committed
@@ -56,12 +57,13 @@ type PreCommitData struct {
 
 // SelectFilesAndGenerateCommitOptions contains optional parameters for SelectFilesAndGenerateCommit
 type SelectFilesAndGenerateCommitOptions struct {
-	UserContext  *string
-	RelatedFiles *map[string]string
-	ModelName    *string
-	MaxLength    *int
-	Language     *string
-	Issue        *string
+	UserContext     *string
+	RelatedFiles    *map[string]string
+	ModelName       *string
+	ReasoningEffort *string
+	MaxLength       *int
+	Language        *string
+	Issue           *string
 }
 
 var defaultSafetySettings = []*genai.SafetySetting{
@@ -98,6 +100,35 @@ func (g *GeminiService) getModelTemperature(modelName string) float32 {
 		return 1.0
 	}
 	return 0.2
+}
+
+// ReasoningEffortLevels lists the accepted values for the reasoning effort
+// setting.
+var ReasoningEffortLevels = []string{"minimal", "low", "medium", "high"}
+
+// reasoningEffortToThinkingConfig maps a reasoning effort name to a thinking
+// config. An empty effort returns nil, which keeps the model default.
+func reasoningEffortToThinkingConfig(effort *string) (*genai.ThinkingConfig, error) {
+	if effort == nil || strings.TrimSpace(*effort) == "" {
+		return nil, nil
+	}
+
+	switch strings.ToLower(strings.TrimSpace(*effort)) {
+	case "minimal":
+		return &genai.ThinkingConfig{ThinkingLevel: genai.ThinkingLevelMinimal}, nil
+	case "low":
+		return &genai.ThinkingConfig{ThinkingLevel: genai.ThinkingLevelLow}, nil
+	case "medium":
+		return &genai.ThinkingConfig{ThinkingLevel: genai.ThinkingLevelMedium}, nil
+	case "high":
+		return &genai.ThinkingConfig{ThinkingLevel: genai.ThinkingLevelHigh}, nil
+	default:
+		return nil, fmt.Errorf(
+			"invalid reasoning effort %q: use one of %s",
+			*effort,
+			strings.Join(ReasoningEffortLevels, ", "),
+		)
+	}
 }
 
 // GenerateCommitMessage creates a commit message using AI analysis with UI feedback
@@ -151,6 +182,7 @@ func (g *GeminiService) analyzeToChannel(
 		opts.UserContext,
 		&data.RelatedFiles,
 		opts.Model,
+		opts.ReasoningEffort,
 		opts.MaxLength,
 		opts.Language,
 		&data.Issue,
@@ -283,6 +315,7 @@ func (g *GeminiService) AnalyzeChanges(
 	userContext *string,
 	relatedFiles *map[string]string,
 	modelName *string,
+	reasoningEffort *string,
 	maxLength *int,
 	language *string,
 	issue *string,
@@ -305,11 +338,17 @@ func (g *GeminiService) AnalyzeChanges(
 	}
 	enhancedSystemPrompt += fmt.Sprintf("\n\nIMPORTANT: Keep the commit message under %d characters.", *maxLength)
 
+	thinkingConfig, err := reasoningEffortToThinkingConfig(reasoningEffort)
+	if err != nil {
+		return "", err
+	}
+
 	temp := g.getModelTemperature(*modelName)
 	var result string
 	for attempt := range 2 {
 		resp, err := geminiClient.Models.GenerateContent(ctx, *modelName, genai.Text(userPrompt), &genai.GenerateContentConfig{
 			Temperature:    &temp,
+			ThinkingConfig: thinkingConfig,
 			SafetySettings: defaultSafetySettings,
 			SystemInstruction: &genai.Content{
 				Role:  genai.RoleUser,
@@ -375,6 +414,7 @@ func (g *GeminiService) SelectFilesUsingAI(
 	diff string,
 	userContext *string,
 	modelName *string,
+	reasoningEffort *string,
 ) ([]string, error) {
 	prompt := fmt.Sprintf(
 		`%s
@@ -386,9 +426,15 @@ Here's the code diff:
 
 	enhancedSystemPrompt := fileSelectionPrompt
 
+	thinkingConfig, err := reasoningEffortToThinkingConfig(reasoningEffort)
+	if err != nil {
+		return nil, err
+	}
+
 	temp := g.getModelTemperature(*modelName)
 	resp, err := geminiClient.Models.GenerateContent(ctx, *modelName, genai.Text(prompt), &genai.GenerateContentConfig{
 		Temperature:    &temp,
+		ThinkingConfig: thinkingConfig,
 		SafetySettings: defaultSafetySettings,
 		SystemInstruction: &genai.Content{
 			Role:  genai.RoleModel,
@@ -513,9 +559,15 @@ Requirements:
 	}
 	enhancedSystemPrompt += fmt.Sprintf("\n\nIMPORTANT: Keep the commit message under %d characters.", *opts.MaxLength)
 
+	thinkingConfig, err := reasoningEffortToThinkingConfig(opts.ReasoningEffort)
+	if err != nil {
+		return nil, "", err
+	}
+
 	temp := g.getModelTemperature(*opts.ModelName)
 	resp, err := geminiClient.Models.GenerateContent(ctx, *opts.ModelName, genai.Text(prompt), &genai.GenerateContentConfig{
 		Temperature:    &temp,
+		ThinkingConfig: thinkingConfig,
 		SafetySettings: defaultSafetySettings,
 		SystemInstruction: &genai.Content{
 			Role:  genai.RoleModel,

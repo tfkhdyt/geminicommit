@@ -33,6 +33,7 @@ func (r *RootUsecase) RootCommand(
 	autoSelect *bool,
 	userContext *string,
 	model *string,
+	reasoningEffort *string,
 	noConfirm *bool,
 	quiet *bool,
 	push *bool,
@@ -62,19 +63,20 @@ func (r *RootUsecase) RootCommand(
 
 	// Prepare commit options
 	opts := &service.CommitOptions{
-		StageAll:    stageAll,
-		AutoSelect:  autoSelect,
-		UserContext: userContext,
-		Model:       model,
-		NoConfirm:   noConfirm,
-		Quiet:       quiet,
-		Push:        push,
-		DryRun:      dryRun,
-		ShowDiff:    showDiff,
-		MaxLength:   maxLength,
-		Language:    language,
-		Issue:       issue,
-		NoVerify:    noVerify,
+		StageAll:        stageAll,
+		AutoSelect:      autoSelect,
+		UserContext:     userContext,
+		Model:           model,
+		ReasoningEffort: reasoningEffort,
+		NoConfirm:       noConfirm,
+		Quiet:           quiet,
+		Push:            push,
+		DryRun:          dryRun,
+		ShowDiff:        showDiff,
+		MaxLength:       maxLength,
+		Language:        language,
+		Issue:           issue,
+		NoVerify:        noVerify,
 	}
 
 	// Detect and prepare changes
@@ -172,12 +174,13 @@ func (r *RootUsecase) handleAutoFlow(
 	// Extract common logic into a closure that captures client, ctx, data, and opts
 	selectFilesAndGenerateCommit := func() ([]string, string, error) {
 		selectOpts := &service.SelectFilesAndGenerateCommitOptions{
-			UserContext:  opts.UserContext,
-			RelatedFiles: &data.RelatedFiles,
-			ModelName:    opts.Model,
-			MaxLength:    opts.MaxLength,
-			Language:     opts.Language,
-			Issue:        &data.Issue,
+			UserContext:     opts.UserContext,
+			RelatedFiles:    &data.RelatedFiles,
+			ModelName:       opts.Model,
+			ReasoningEffort: opts.ReasoningEffort,
+			MaxLength:       opts.MaxLength,
+			Language:        opts.Language,
+			Issue:           &data.Issue,
 		}
 		selectedFiles, commitMessage, err := r.geminiService.SelectFilesAndGenerateCommit(
 			client,

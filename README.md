@@ -39,6 +39,7 @@ gmc config set api.key <your-api-key>
 
 # 4. (Optional) Configure model and base URL
 gmc config set api.model gemini-2.5-pro          # optional: change model
+gmc config set api.reasoning_effort high         # optional: minimal, low, medium, or high
 gmc config set api.baseurl https://your-proxy    # optional: custom endpoint
 
 # 5. Stage your changes
@@ -156,6 +157,7 @@ All configuration is stored in `~/.config/geminicommit/config.toml`.
 [api]
 api.key             - Gemini API key
 api.model           - Gemini model name (default: gemini-3.5-flash)
+api.reasoning_effort - Reasoning effort: minimal, low, medium, or high (default: model default)
 api.baseurl         - Custom base URL for Gemini API
 
 [commit]
@@ -248,6 +250,9 @@ gmc --baseurl https://your-proxy.example.com
 
 # Use specific Gemini model
 gmc --model gemini-1.5-pro
+
+# Set the reasoning effort (minimal, low, medium, or high)
+gmc --reasoning-effort high
 ```
 
 #### Auto Issue Detection

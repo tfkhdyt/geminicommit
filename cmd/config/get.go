@@ -20,6 +20,7 @@ var getCmd = &cobra.Command{
 [api]
   api.key             - Gemini API key
   api.model           - Gemini model name
+  api.reasoning_effort - Reasoning effort: minimal, low, medium, or high
   api.baseurl         - Custom base URL for Gemini API
 
 [commit]

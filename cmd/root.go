@@ -18,23 +18,24 @@ import (
 )
 
 var (
-	cfgFile       string
-	stageAll      = false
-	autoSelect    = false
-	userContext   string
-	model         string
-	noConfirm     = false
-	quiet         = false
-	push          = false
-	dryRun        = false
-	showDiff      = false
-	maxLength     = 72
-	language      = "english"
-	issue         string
-	issueFooter   = "Refs"
-	noVerify      = false
-	customBaseUrl string
-	rootHandler   = handler.NewRootHandler()
+	cfgFile         string
+	stageAll        = false
+	autoSelect      = false
+	userContext     string
+	model           string
+	reasoningEffort string
+	noConfirm       = false
+	quiet           = false
+	push            = false
+	dryRun          = false
+	showDiff        = false
+	maxLength       = 72
+	language        = "english"
+	issue           string
+	issueFooter     = "Refs"
+	noVerify        = false
+	customBaseUrl   string
+	rootHandler     = handler.NewRootHandler()
 )
 
 // RootCmd represents the base command when called without any subcommands
@@ -55,6 +56,7 @@ var RootCmd = &cobra.Command{
 		&autoSelect,
 		&userContext,
 		&model,
+		&reasoningEffort,
 		&noConfirm,
 		&quiet,
 		&push,
@@ -103,6 +105,8 @@ func init() {
 	RootCmd.Flags().
 		StringVarP(&model, "model", "m", service.DefaultModel, "google gemini model to use")
 	RootCmd.Flags().
+		StringVar(&reasoningEffort, "reasoning-effort", "", "reasoning effort for the model: minimal, low, medium, or high")
+	RootCmd.Flags().
 		BoolVarP(&dryRun, "dry-run", "", dryRun, "run the command without making any changes")
 	RootCmd.Flags().
 		BoolVarP(&showDiff, "show-diff", "", showDiff, "show the diff before committing")
@@ -122,6 +126,7 @@ func init() {
 	// Bind flags to viper config keys
 	// [api]
 	viper.BindPFlag("api.model", RootCmd.Flags().Lookup("model"))
+	viper.BindPFlag("api.reasoning_effort", RootCmd.Flags().Lookup("reasoning-effort"))
 	viper.BindPFlag("api.baseurl", RootCmd.Flags().Lookup("baseurl"))
 	// [commit]
 	viper.BindPFlag("commit.language", RootCmd.Flags().Lookup("language"))
@@ -145,6 +150,9 @@ func applyConfigDefaults(cmd *cobra.Command) {
 	// [api]
 	if !flags.Changed("model") && viper.IsSet("api.model") {
 		model = viper.GetString("api.model")
+	}
+	if !flags.Changed("reasoning-effort") && viper.IsSet("api.reasoning_effort") {
+		reasoningEffort = viper.GetString("api.reasoning_effort")
 	}
 	if !flags.Changed("baseurl") && viper.IsSet("api.baseurl") {
 		customBaseUrl = viper.GetString("api.baseurl")

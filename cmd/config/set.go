@@ -12,7 +12,7 @@ import (
 )
 
 var ValidConfigKeys = map[string]bool{
-	"api.key": true, "api.model": true, "api.baseurl": true,
+	"api.key": true, "api.model": true, "api.reasoning_effort": true, "api.baseurl": true,
 	"commit.language": true, "commit.max_length": true, "commit.issue_footer": true,
 	"behavior.stage_all": true, "behavior.auto_select": true,
 	"behavior.no_confirm": true, "behavior.quiet": true,
@@ -28,6 +28,7 @@ var setCmd = &cobra.Command{
 [api]
   api.key             - Gemini API key
   api.model           - Gemini model name (default: gemini-3.5-flash)
+  api.reasoning_effort - Reasoning effort: minimal, low, medium, or high (default: model default)
   api.baseurl         - Custom base URL for Gemini API
 
 [commit]

@@ -26,6 +26,7 @@ func (r *RootHandler) RootCommand(
 	autoSelect *bool,
 	userContext *string,
 	model *string,
+	reasoningEffort *string,
 	noConfirm *bool,
 	quiet *bool,
 	push *bool,
@@ -54,7 +55,7 @@ func (r *RootHandler) RootCommand(
 			os.Exit(1)
 		}
 
-		err := r.useCase.RootCommand(ctx, apiKey, stageAll, autoSelect, userContext, model, noConfirm, quiet, push, dryRun, showDiff, maxLength, language, issue, issueFooter, noVerify, customBaseUrl)
+		err := r.useCase.RootCommand(ctx, apiKey, stageAll, autoSelect, userContext, model, reasoningEffort, noConfirm, quiet, push, dryRun, showDiff, maxLength, language, issue, issueFooter, noVerify, customBaseUrl)
 		cobra.CheckErr(err)
 	}
 }
