@@ -200,6 +200,72 @@ Requirements:
 	return prompt, nil
 }
 
+// maxDiffChars is the maximum amount of diff text sent to the model.
+const maxDiffChars = 100_000
+
+// diffTruncationMarker shows the model that part of the diff was removed.
+const diffTruncationMarker = "\n[... diff truncated ...]\n"
+
+// limitDiff caps the diff text sent to the model. The budget is shared between
+// the files in the diff, so one large file does not hide the rest.
+func limitDiff(diff string, budget int) string {
+	if len(diff) <= budget {
+		return diff
+	}
+	if budget <= len(diffTruncationMarker) {
+		return diff[:budget]
+	}
+
+	sections := splitDiffSections(diff)
+	if len(sections) == 0 {
+		return diff[:budget-len(diffTruncationMarker)] + diffTruncationMarker
+	}
+
+	// Reserve room for the marker of each section, so the total stays in budget.
+	share := budget/len(sections) - len(diffTruncationMarker)
+	if share < 1 {
+		share = 1
+	}
+
+	var b strings.Builder
+	for _, section := range sections {
+		if len(section) <= share {
+			b.WriteString(section)
+			continue
+		}
+		b.WriteString(section[:share])
+		b.WriteString(diffTruncationMarker)
+	}
+
+	result := b.String()
+	if len(result) > budget {
+		result = result[:budget-len(diffTruncationMarker)] + diffTruncationMarker
+	}
+	return result
+}
+
+// splitDiffSections splits a diff on file boundaries. Each section keeps its
+// `diff --git` header.
+func splitDiffSections(diff string) []string {
+	if diff == "" {
+		return nil
+	}
+
+	var sections []string
+	var current strings.Builder
+	for _, line := range strings.SplitAfter(diff, "\n") {
+		if strings.HasPrefix(line, "diff --git ") && current.Len() > 0 {
+			sections = append(sections, current.String())
+			current.Reset()
+		}
+		current.WriteString(line)
+	}
+	if current.Len() > 0 {
+		sections = append(sections, current.String())
+	}
+	return sections
+}
+
 // formatRelatedFiles formats a map of directory to files into a slice of strings
 // in the format "dir/file"
 func formatRelatedFiles(dirToFiles map[string]string) []string {
@@ -225,6 +291,8 @@ func (g *GeminiService) AnalyzeChanges(
 	// format relatedFiles to be dir : files
 	relatedFilesArray := formatRelatedFiles(*relatedFiles)
 
+	diff = limitDiff(diff, maxDiffChars)
+
 	userPrompt, err := g.GetUserPrompt(userContext, diff, relatedFilesArray, maxLength, language, issue)
 	if err != nil {
 		return "", err
@@ -241,7 +309,7 @@ func (g *GeminiService) AnalyzeChanges(
 	var result string
 	for attempt := range 2 {
 		resp, err := geminiClient.Models.GenerateContent(ctx, *modelName, genai.Text(userPrompt), &genai.GenerateContentConfig{
-			Temperature: &temp,
+			Temperature:    &temp,
 			SafetySettings: defaultSafetySettings,
 			SystemInstruction: &genai.Content{
 				Role:  genai.RoleUser,
@@ -320,7 +388,7 @@ Here's the code diff:
 
 	temp := g.getModelTemperature(*modelName)
 	resp, err := geminiClient.Models.GenerateContent(ctx, *modelName, genai.Text(prompt), &genai.GenerateContentConfig{
-		Temperature: &temp,
+		Temperature:    &temp,
 		SafetySettings: defaultSafetySettings,
 		SystemInstruction: &genai.Content{
 			Role:  genai.RoleModel,
@@ -413,6 +481,8 @@ func (g *GeminiService) SelectFilesAndGenerateCommit(
 	// Format relatedFiles to be dir : files
 	relatedFilesArray := formatRelatedFiles(*opts.RelatedFiles)
 
+	diff = limitDiff(diff, maxDiffChars)
+
 	// Build user prompt with context, diff, and requirements
 	contextStr := ""
 	if opts.UserContext != nil && *opts.UserContext != "" {
@@ -445,7 +515,7 @@ Requirements:
 
 	temp := g.getModelTemperature(*opts.ModelName)
 	resp, err := geminiClient.Models.GenerateContent(ctx, *opts.ModelName, genai.Text(prompt), &genai.GenerateContentConfig{
-		Temperature: &temp,
+		Temperature:    &temp,
 		SafetySettings: defaultSafetySettings,
 		SystemInstruction: &genai.Content{
 			Role:  genai.RoleModel,
