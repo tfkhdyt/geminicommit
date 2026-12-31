@@ -138,33 +138,42 @@ func (g *GeminiService) GenerateCommitMessage(
 	data *PreCommitData,
 	opts *CommitOptions,
 ) (string, error) {
-	messageChan := make(chan string, 1)
+	resultChan := make(chan analysisResult, 1)
 
 	if !*opts.Quiet {
 		if err := spinner.New().
 			Title(fmt.Sprintf("AI is analyzing your changes. (Model: %s)", *opts.Model)).
 			Action(func() {
-				g.analyzeToChannel(client, ctx, data, opts, messageChan)
+				g.analyzeToChannel(client, ctx, data, opts, resultChan)
 			}).
 			Run(); err != nil {
 			return "", err
 		}
 	} else {
-		g.analyzeToChannel(client, ctx, data, opts, messageChan)
+		g.analyzeToChannel(client, ctx, data, opts, resultChan)
 	}
 
-	message := <-messageChan
+	result := <-resultChan
+	if result.err != nil {
+		return "", fmt.Errorf("could not generate a commit message with %s: %w", *opts.Model, result.err)
+	}
 	if !*opts.Quiet {
 		underline := color.New(color.Underline)
 		underline.Println("\nChanges analyzed!")
 	}
 
-	message = strings.TrimSpace(message)
+	message := strings.TrimSpace(result.message)
 	if message == "" {
 		return "", fmt.Errorf("no commit messages were generated. try again")
 	}
 
 	return message, nil
+}
+
+// analysisResult is what analyzeToChannel sends: a commit message or an error
+type analysisResult struct {
+	message string
+	err     error
 }
 
 // analyzeToChannel performs the actual AI analysis and sends result to channel
@@ -173,7 +182,7 @@ func (g *GeminiService) analyzeToChannel(
 	ctx context.Context,
 	data *PreCommitData,
 	opts *CommitOptions,
-	messageChan chan string,
+	resultChan chan analysisResult,
 ) {
 	message, err := g.AnalyzeChanges(
 		client,
@@ -187,11 +196,25 @@ func (g *GeminiService) analyzeToChannel(
 		opts.Language,
 		&data.Issue,
 	)
-	if err != nil {
-		messageChan <- ""
-	} else {
-		messageChan <- message
+	resultChan <- analysisResult{message: message, err: err}
+}
+
+// responseText returns the answer in a response. Thinking models can send their
+// thoughts or an empty part before it, so the first part alone is not enough.
+func responseText(resp *genai.GenerateContentResponse) (string, error) {
+	if resp == nil {
+		return "", fmt.Errorf("empty response from model")
 	}
+	if text := strings.TrimSpace(resp.Text()); text != "" {
+		return text, nil
+	}
+	if len(resp.Candidates) > 0 && resp.Candidates[0].FinishReason != "" {
+		return "", fmt.Errorf("model returned no text (finish reason: %s)", resp.Candidates[0].FinishReason)
+	}
+	if resp.PromptFeedback != nil && resp.PromptFeedback.BlockReason != "" {
+		return "", fmt.Errorf("model returned no text (prompt blocked: %s)", resp.PromptFeedback.BlockReason)
+	}
+	return "", fmt.Errorf("model returned no text")
 }
 
 func (g *GeminiService) GetUserPrompt(
@@ -361,40 +384,10 @@ func (g *GeminiService) AnalyzeChanges(
 			}
 			continue
 		}
-		if resp == nil {
+		result, err = responseText(resp)
+		if err != nil {
 			if attempt == 1 {
-				return "", fmt.Errorf("empty response from model")
-			}
-			continue
-		}
-		if len(resp.Candidates) == 0 {
-			if attempt == 1 {
-				return "", fmt.Errorf("empty response candidates from model")
-			}
-			continue
-		}
-		if resp.Candidates[0].Content == nil {
-			if attempt == 1 {
-				return "", fmt.Errorf("empty response content from model")
-			}
-			continue
-		}
-		if len(resp.Candidates[0].Content.Parts) == 0 {
-			if attempt == 1 {
-				return "", fmt.Errorf("empty response parts from model")
-			}
-			continue
-		}
-		if resp.Candidates[0].Content.Parts[0] == nil {
-			if attempt == 1 {
-				return "", fmt.Errorf("empty response part from model")
-			}
-			continue
-		}
-		result = resp.Candidates[0].Content.Parts[0].Text
-		if strings.TrimSpace(result) == "" {
-			if attempt == 1 {
-				return "", fmt.Errorf("empty response text from model")
+				return "", err
 			}
 			continue
 		}
@@ -445,7 +438,10 @@ Here's the code diff:
 		return nil, err
 	}
 
-	result := strings.TrimSpace(resp.Candidates[0].Content.Parts[0].Text)
+	result, err := responseText(resp)
+	if err != nil {
+		return nil, err
+	}
 
 	// Look for the file list in the response with more flexible matching
 	var filesStr string
@@ -578,27 +574,10 @@ Requirements:
 		return nil, "", err
 	}
 
-	// Defensive checks to prevent panics
-	if resp == nil {
-		return nil, "", fmt.Errorf("API response is nil")
+	result, err := responseText(resp)
+	if err != nil {
+		return nil, "", err
 	}
-	if len(resp.Candidates) == 0 {
-		return nil, "", fmt.Errorf("API response contains no candidates")
-	}
-	if resp.Candidates[0].Content == nil {
-		return nil, "", fmt.Errorf("API response candidate content is nil")
-	}
-	if len(resp.Candidates[0].Content.Parts) == 0 {
-		return nil, "", fmt.Errorf("API response candidate content contains no parts")
-	}
-	if resp.Candidates[0].Content.Parts[0] == nil {
-		return nil, "", fmt.Errorf("API response candidate part is nil")
-	}
-	if resp.Candidates[0].Content.Parts[0].Text == "" {
-		return nil, "", fmt.Errorf("API response candidate part text is empty")
-	}
-
-	result := strings.TrimSpace(resp.Candidates[0].Content.Parts[0].Text)
 
 	// Parse files from response
 	var filesStr string
